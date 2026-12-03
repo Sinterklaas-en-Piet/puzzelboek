@@ -17,6 +17,20 @@ document.addEventListener("click", ev => {
   if (b) b.parentElement.classList.toggle("open");
 });
 
+// One NFC reader for the whole visit. While a Web NFC scan is active and the page is in front, Chrome takes the tags,
+// so Android does not open the tag's URL itself. Stopping the scan right after a read (the old way) let Android see the
+// tag again while the phone still lay on the book: it opened the URL, the page reloaded and showed the start screen.
+let nfcReader = null, nfcStarted = null, nfcHandler = null;
+function nfcListen() {
+  if (!nfcReader) {
+    nfcReader = new NDEFReader();
+    nfcReader.onreading = ev => nfcHandler && nfcHandler.reading(ev);
+    nfcReader.onreadingerror = () => nfcHandler && nfcHandler.error();
+  }
+  if (!nfcStarted) nfcStarted = nfcReader.scan().catch(e => { nfcStarted = null; throw e; });
+  return nfcStarted;
+}
+
 export class Engine {
   constructor(data, assets) {
     this.d = data;          // decrypted story: { chapters, scenes, poem, puzzles }
@@ -295,7 +309,6 @@ export class Engine {
     setTimeout(() => book.show(face), 500);
     const status = el.querySelector(".status"), skip = el.querySelector(".skip"), start = el.querySelector(".startscan");
     const skipTimer = setTimeout(() => { skip.style.visibility = "visible"; }, 40000);
-    const ctrl = new AbortController();
     const say = t => { status.textContent = t; };
 
     const result = await new Promise(resolve => {
@@ -303,25 +316,26 @@ export class Engine {
       const dev = el.querySelector(".devscan");
       if (dev) dev.onclick = () => resolve("scanned");
       if (!canNfc) return;
-      const reader = new NDEFReader();
-      reader.onreading = ev => {
-        const got = this.faceFromRecords(ev.message.records);
-        if (got === face) resolve("scanned");
-        else if (got) { audio.sfx("wrong"); say(`Dat is de ${FACES[got].label}. Je zoekt de ${f.label}!`); }
-        else say("Deze tag ken ik niet. Probeer de " + f.label + ".");
+      // The reader stays on for the rest of the visit (see nfcListen); this prompt only listens while it is open.
+      nfcHandler = {
+        reading: ev => {
+          const got = this.faceFromRecords(ev.message.records);
+          if (got === face) resolve("scanned");
+          else if (got) { audio.sfx("wrong"); say(`Dat is de ${FACES[got].label}. Je zoekt de ${f.label}!`); }
+          else say("Deze tag ken ik niet. Probeer de " + f.label + ".");
+        },
+        error: () => say("Lezen lukte niet. Houd de telefoon iets langer stil tegen het boek."),
       };
-      reader.onreadingerror = () => say("Lezen lukte niet. Houd de telefoon iets langer stil tegen het boek.");
-      const go = () => reader.scan({ signal: ctrl.signal })
+      const go = () => nfcListen()
         .then(() => { start.style.display = "none"; say(`Houd je telefoon tegen het midden van de ${f.label}.`); })
         .catch(e => {
-          if (e.name === "AbortError") return;
           start.style.display = "";
           say(e.name === "NotAllowedError" ? "Tik op 'Start scannen' en sta NFC toe." : "Zet NFC aan in de instellingen van je telefoon en tik dan op 'Start scannen'.");
         });
       start.onclick = go;
       go();
     });
-    ctrl.abort();
+    nfcHandler = null;   // keep reading (so Android does not open the tag URL), but ignore tags from now on
     clearTimeout(skipTimer);
     if (result === "scanned") { audio.sfx("solved", 0.6); await ui.wait(500); }
     ui.closeSheet();

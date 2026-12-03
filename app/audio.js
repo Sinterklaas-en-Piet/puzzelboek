@@ -79,6 +79,14 @@ export const audio = {
     o.connect(g).connect(master);
     o.start(t); o.stop(t + seconds);
   },
+  // fade the background music out (true) or back in (false), e.g. while recording the podcast
+  hush(on) {
+    if (!ctx || !current) return;
+    const g = current.gain.gain, t = ctx.currentTime;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(on ? 0 : VOL, t + (on ? 0.6 : 1.5));
+  },
   setMuted(m) {
     store.set({ muted: m });
     if (m) { const w = current && current.name; stop(current, 300); current = null; wanted = w; }

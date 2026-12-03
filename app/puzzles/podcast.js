@@ -27,6 +27,7 @@ export function podcast(ctx) {
 
   const drawRecord = async () => {
     ctx.setButton("", false);
+    ctx.audio.hush(true);   // no music under the recording or the episode
     const canRec = !!(navigator.mediaDevices && window.MediaRecorder);
     area.innerHTML = `
       <div style="text-align:center"><div class="onair" style="display:inline-block;padding:6px 16px;border-radius:8px;background:#5a1f1f;color:#ffb3b3;
@@ -73,11 +74,12 @@ export function podcast(ctx) {
     await new Promise(r => setTimeout(r, 2400));
     // play the episode: jingle, then Anne's recordings
     const clips = recs.filter(Boolean).map(b => URL.createObjectURL(b));
-    area.innerHTML = `<p style="text-align:center;font-size:20px;margin:6px 0">🎙️ <b>Bijbel en Babbels</b></p>
+    area.innerHTML = `<p style="text-align:center;font-size:20px;margin:6px 0">🎙️ <b>Bijbels en Babbels</b></p>
       <p class="small now">De aflevering speelt af...</p><div class="cards" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px"></div>`;
     ctx.audio.sfx("jingle", 0.9);
     await new Promise(r => setTimeout(r, 4500));
     for (const c of clips) await new Promise(r => { const a = new Audio(c); a.onended = r; a.onerror = r; a.play().catch(r); });
+    ctx.audio.hush(false);
     area.querySelector(".now").textContent = "De jury:";
     const cards = area.querySelector(".cards");
     for (const j of p.jury) {
