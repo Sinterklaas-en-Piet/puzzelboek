@@ -240,23 +240,71 @@ export class Engine {
   }
 
   // ---------- scan the next face ----------
+  // The page reads the tag itself (Web NFC, Chrome on Android). Resolves "scanned" or "skip".
   async scanPrompt(face) {
     const f = FACES[face];
+    const canNfc = "NDEFReader" in window;
     audio.sfx("scan");
     const el = ui.sheet(`<h2>Volgend hoofdstuk</h2>
       <h1>Scan de ${f.label}<br>van je puzzelboek</h1>
       <div class="bookslot"></div>
-      <p class="small">Houd je telefoon tegen het midden van de ${f.label}. Het volgende hoofdstuk opent vanzelf.</p>
-      <button class="link skip" style="visibility:hidden">Lukt het scannen niet? Ga dan hier verder.</button>`);
+      <p class="small status">${canNfc ? `Houd je telefoon tegen het midden van de ${f.label}.` :
+        "Deze telefoon of browser kan geen NFC-tags lezen vanuit een webpagina (dat kan Chrome op Android)."}</p>
+      ${canNfc ? `<button class="btn startscan" style="display:none">Start scannen</button>` : ""}
+      ${this.meta && this.meta.dev ? `<button class="btn light devscan">Scan NFC (test)</button>` : ""}
+      <button class="link skip" style="visibility:${canNfc ? "hidden" : "visible"}">${canNfc ? "Lukt het scannen niet? Ga dan hier verder." : "Ga verder zonder scannen"}</button>`);
     const book = makeBook();
     el.querySelector(".bookslot").appendChild(book.el);
     book.show(1);
     setTimeout(() => book.show(face), 500);
-    const skip = el.querySelector(".skip");
-    setTimeout(() => { skip.style.visibility = "visible"; }, 40000);
-    await ui.clickOnce(skip);
+    const status = el.querySelector(".status"), skip = el.querySelector(".skip"), start = el.querySelector(".startscan");
+    const skipTimer = setTimeout(() => { skip.style.visibility = "visible"; }, 40000);
+    const ctrl = new AbortController();
+    const say = t => { status.textContent = t; };
+
+    const result = await new Promise(resolve => {
+      skip.onclick = () => resolve("skip");
+      const dev = el.querySelector(".devscan");
+      if (dev) dev.onclick = () => resolve("scanned");
+      if (!canNfc) return;
+      const reader = new NDEFReader();
+      reader.onreading = ev => {
+        const got = this.faceFromRecords(ev.message.records);
+        if (got === face) resolve("scanned");
+        else if (got) { audio.sfx("wrong"); say(`Dat is de ${FACES[got].label}. Je zoekt de ${f.label}!`); }
+        else say("Deze tag ken ik niet. Probeer de " + f.label + ".");
+      };
+      reader.onreadingerror = () => say("Lezen lukte niet. Houd de telefoon iets langer stil tegen het boek.");
+      const go = () => reader.scan({ signal: ctrl.signal })
+        .then(() => { start.style.display = "none"; say(`Houd je telefoon tegen het midden van de ${f.label}.`); })
+        .catch(e => {
+          if (e.name === "AbortError") return;
+          start.style.display = "";
+          say(e.name === "NotAllowedError" ? "Tik op 'Start scannen' en sta NFC toe." : "Zet NFC aan in de instellingen van je telefoon en tik dan op 'Start scannen'.");
+        });
+      start.onclick = go;
+      go();
+    });
+    ctrl.abort();
+    clearTimeout(skipTimer);
+    if (result === "scanned") { audio.sfx("solved", 0.6); await ui.wait(500); }
     ui.closeSheet();
-    return "skip";
+    return result;
+  }
+
+  // A tag holds either a URL (…?z=<token>…) or a text record with the token.
+  faceFromRecords(records) {
+    const faces = (this.meta && this.meta.faces) || {};
+    for (const r of records) {
+      let s = "";
+      try {
+        s = new TextDecoder(r.encoding || "utf-8").decode(r.data);
+      } catch { continue; }
+      let token = s.trim();
+      try { token = new URL(s).searchParams.get("z") || token; } catch { /* not a URL */ }
+      if (faces[token]) return faces[token];
+    }
+    return null;
   }
 
   // ---------- board attendance list (chapter 5) ----------

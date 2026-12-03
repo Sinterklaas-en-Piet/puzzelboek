@@ -54,6 +54,7 @@ async function boot() {
   document.addEventListener("visibilitychange", () => (document.hidden ? audio.suspend() : audio.resume()));
 
   const engine = new Engine(data, assets);
+  engine.meta = meta;
   if (q.has("debug")) window.__engine = engine;
   const token = q.get("z");
   const face = token ? meta.faces[token] : null;
@@ -122,11 +123,11 @@ async function play(engine, n, replay = false) {
   if (n < 6 && !replay) await chain(engine, n + 1);
 }
 
-// show the scan prompt for chapter n; a scan reloads the page, "skip" plays on here
+// show the scan prompt for chapter n; the page reads the tag (or a tag URL reloads the page)
 async function chain(engine, n) {
   if (n > 6) return play(engine, FINALE);
-  const r = await engine.scanPrompt(n);
-  if (r === "skip") return play(engine, n);
+  await engine.scanPrompt(n); // "scanned" (Web NFC or test button) or "skip"
+  return play(engine, n);
 }
 
 boot();
