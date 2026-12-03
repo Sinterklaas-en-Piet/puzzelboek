@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>NFC-test</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #f7ecd3; color: #3a2414; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .box { background: #fff; border-radius: 12px; padding: 12px; margin: 12px 0; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  button { font-size: 18px; padding: 12px 20px; border-radius: 24px; border: none; background: #5f3150; color: #fff; }
+  .ok { color: #2e7d4f; font-weight: 600; } .bad { color: #b33a3a; font-weight: 600; }
+  .read { border-left: 5px solid #2f6fb5; padding: 8px 10px; margin: 8px 0; background: #eef5ff; border-radius: 6px; font-size: 15px; word-break: break-all; }
+  .face { font-size: 26px; font-weight: 700; color: #5f3150; }
+  small { color: #7a5a40; }
+</style>
+</head>
+<body>
+<h1>NFC-test voor het puzzelboek</h1>
+<small>Leest tags met Web NFC (Chrome op Android). Schrijft niets en bewaart niets.</small>
+<div class="box" id="checks"></div>
+<div class="box"><button id="go">Start scannen</button> <span id="state"></span></div>
+<div id="log"></div>
+<script>
+const FACES = { 1: "voorkant", 2: "rug", 3: "achterkant", 4: "bovenkant", 5: "onderkant", 6: "snede" };
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let faces = {};
+const checks = [];
+checks.push(["Beveiligde verbinding (https)", isSecureContext]);
+checks.push(["Browser kan NFC lezen (NDEFReader)", "NDEFReader" in window]);
+checks.push(["Chrome", /Chrome\//.test(navigator.userAgent) && !/SamsungBrowser|EdgA|OPR\//.test(navigator.userAgent)]);
+$("checks").innerHTML = checks.map(([t, ok]) => `<div class="${ok ? "ok" : "bad"}">${ok ? "✓" : "✗"} ${t}</div>`).join("") +
+  `<div style="margin-top:6px"><small>${esc(navigator.userAgent)}</small></div>`;
+fetch("meta.json", { cache: "no-store" }).then(r => r.json()).then(m => { faces = m.faces || {}; }).catch(() => {});
+
+let n = 0;
+function show(records, serial) {
+  n++;
+  let face = null;
+  const rows = records.map(r => {
+    let s = "";
+    try { s = new TextDecoder(r.encoding || "utf-8").decode(r.data); } catch { s = "(niet te lezen)"; }
+    let token = s.trim();
+    try { token = new URL(s).searchParams.get("z") || token; } catch {}
+    if (faces[token]) face = faces[token];
+    const shown = s.replace(/#p=.*/, "#p=•••");   // never show the key
+    return `<div>${esc(r.recordType)}: ${esc(shown)}</div>`;
+  }).join("");
+  const head = face ? `<div class="face">${FACES[face]} ✓</div>` : `<div class="bad">Geen puzzelboek-tag herkend</div>`;
+  $("log").insertAdjacentHTML("afterbegin", `<div class="read">#${n} ${head}${rows || "<div>(lege tag)</div>"}<small>serienummer ${esc(serial || "?")}</small></div>`);
+  if (navigator.vibrate) navigator.vibrate(80);
+}
+
+$("go").onclick = async () => {
+  if (!("NDEFReader" in window)) { $("state").innerHTML = '<span class="bad">Deze browser kan geen NFC lezen. Open deze pagina in Chrome op Android.</span>'; return; }
+  try {
+    const r = new NDEFReader();
+    await r.scan();
+    $("state").innerHTML = '<span class="ok">Aan het luisteren: houd de telefoon tegen een tag.</span>';
+    r.onreading = ev => show(ev.message.records, ev.serialNumber);
+    r.onreadingerror = () => $("log").insertAdjacentHTML("afterbegin", '<div class="read bad">Tag gezien, maar niet te lezen (leeg of geen NDEF?)</div>');
+  } catch (e) {
+    $("state").innerHTML = `<span class="bad">${esc(e.name)}: ${e.name === "NotAllowedError" ? "toestemming geweigerd" : "staat NFC aan?"}</span>`;
+  }
+};
+</script>
+</body>
+</html>
