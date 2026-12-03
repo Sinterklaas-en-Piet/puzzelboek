@@ -79,7 +79,12 @@ function locked(bad) {
 
 function startTap() {
   const el = ui.sheet(`<div style="flex:1"></div><h2>Anne’s</h2><h1 style="font-family:'Great Vibes',cursive;font-size:56px;font-weight:400">Puzzelboek</h1>
-    <p class="small">Zet je geluid aan</p><div style="flex:1"></div><button class="btn">Tik om te beginnen</button><div style="flex:.4"></div>`);
+    <p class="small">Zet je geluid aan</p>
+    <div class="hintbox" style="font-style:normal;font-size:15px;line-height:1.4;margin:6px 4px 0">
+      <b>Iedereen mag meekijken!</b> Cast je scherm naar de tv als dat kan:<br>
+      Android: veeg van boven naar beneden en kies <i>Scherm casten</i>, <i>Smart View</i> of <i>Screen Cast</i>, en kies de tv.<br>
+      iPhone: Bedieningspaneel → <i>Synchrone weergave</i>.</div>
+    <div style="flex:1"></div><button class="btn">Tik om te beginnen</button><div style="flex:.4"></div>`);
   return ui.clickOnce(el.querySelector(".btn")).then(() => audio.unlock());
 }
 
