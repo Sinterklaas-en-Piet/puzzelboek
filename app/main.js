@@ -72,8 +72,8 @@ async function boot() {
 
 function locked(bad) {
   ui.sheet(`<div style="flex:1"></div><h1>${bad ? "Deze sleutel past niet" : "Dit is een geheim puzzelboek"}</h1>
-    <p style="text-align:center">${bad ? "Er ging iets mis bij het openen. Scan de QR-code op de voorkant van het boek opnieuw." :
-      "Het opent alleen met het echte boek. Scan de QR-code op de voorkant."}</p><div style="flex:1"></div>`);
+    <p style="text-align:center">${bad ? "Er ging iets mis bij het openen. Houd je telefoon nog eens tegen de voorkant van het boek." :
+      "Het opent alleen met het echte boek. Zet NFC aan en houd je telefoon tegen de voorkant."}</p><div style="flex:1"></div>`);
 }
 
 function startTap() {
