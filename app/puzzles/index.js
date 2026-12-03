@@ -5,5 +5,7 @@ import { testimony } from "./testimony.js";
 import { hiddenObjects } from "./hidden.js";
 import { seating } from "./seating.js";
 import { podcast } from "./podcast.js";
+import { parking } from "./parking.js";
+import { order } from "./order.js";
 
-export const PUZZLES = { pickOne, spotMissing, testimony, hiddenObjects, seating, podcast };
+export const PUZZLES = { pickOne, spotMissing, testimony, hiddenObjects, seating, podcast, parking, order };

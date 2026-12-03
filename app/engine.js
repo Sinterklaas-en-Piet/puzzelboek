@@ -7,6 +7,16 @@ import { PUZZLES } from "./puzzles/index.js";
 
 const $ = id => document.getElementById(id);
 
+// Poem text: escaped, and "word{{explanation}}" becomes the word with an (i) button that shows the explanation.
+function poemHtml(text) {
+  return ui.esc(text || "").replace(/(\S+)\{\{(.+?)\}\}/g, (m, w, tip) =>
+    `<span class="tipword">${w}<button class="tipbtn" type="button" aria-label="Uitleg">i</button><span class="tiptext">${tip}</span></span>`);
+}
+document.addEventListener("click", ev => {
+  const b = ev.target.closest && ev.target.closest(".tipbtn");
+  if (b) b.parentElement.classList.toggle("open");
+});
+
 export class Engine {
   constructor(data, assets) {
     this.d = data;          // decrypted story: { chapters, scenes, poem, puzzles }
@@ -59,6 +69,7 @@ export class Engine {
       case "puzzle": return this.puzzle(a);
       case "poem": return this.poem(a, n);
       case "board": return this.boardForm();
+      case "choose": return this.choose(a);
       case "done": store.set({ done: Math.max(store.s.done, a) }); return;
       case "scan": return this.scanPrompt(a);
       case "end": return this.finalPage();
@@ -86,7 +97,7 @@ export class Engine {
 
   async letter(text) {
     const el = ui.sheet(`<h2>Een brief voor Anne</h2>
-      <div class="letter"><div class="lines">${ui.esc(text)}</div><div class="seal">S</div></div>
+      <div class="letter"><div class="lines">${poemHtml(text)}</div><div class="seal">S</div></div>
       <div style="height:10px"></div><button class="btn">Verder</button>`);
     await ui.clickOnce(el.querySelector(".btn"));
     ui.closeSheet();
@@ -171,6 +182,31 @@ export class Engine {
     });
   }
 
+  // ---------- a choice in the story (red light): wrong options answer back, the right one goes on ----------
+  async choose(o) {
+    const el = ui.sheet(`<div class="choose-card"><h1>${ui.esc(this.fill(o.prompt))}</h1>
+      <div class="choose">${o.options.map((x, i) => `<button class="btn light" data-i="${i}">${ui.esc(x.t)}</button>`).join("")}</div>
+      <p class="choose-reply" style="min-height:3em;font-style:italic"></p></div>`);
+    el.classList.add("clear");   // keep the picture (the red light) visible above the choice
+    const reply = el.querySelector(".choose-reply");
+    const pick = await new Promise(resolve => el.querySelectorAll(".choose .btn").forEach(b => b.onclick = () => {
+      const x = o.options[+b.dataset.i];
+      if (x.ok) return resolve(x);
+      audio.sfx("wrong");
+      reply.textContent = this.fill(x.reply);
+    }));
+    ui.closeSheet();
+    if (o.fx === "flash") {
+      const f = document.createElement("div");
+      f.className = "flash";
+      document.body.appendChild(f);
+      audio.sfx("scan", 0.4);
+      setTimeout(() => f.remove(), 900);
+      await ui.wait(700);
+    }
+    if (pick.reply) await ui.say("", this.fill(pick.reply));
+  }
+
   // ---------- puzzles ----------
   async puzzle(id) {
     const p = this.d.puzzles[id];
@@ -232,7 +268,7 @@ export class Engine {
   async poem(i, n) {
     const text = this.d.poem[i] || "";
     const el = ui.sheet(`<h2>Een stukje gedicht</h2>
-      <div class="poem"><div class="lines">${ui.esc(text)}</div><div class="sig">${i === this.d.poem.length - 1 ? "Sint en Piet" : ""}</div></div>
+      <div class="poem"><div class="lines">${poemHtml(text)}</div><div class="sig">${i === this.d.poem.length - 1 ? "Sint en Piet" : ""}</div></div>
       <p class="small">Lees het hardop voor!</p>
       <button class="btn">Verder</button>`);
     await ui.clickOnce(el.querySelector(".btn"));
@@ -344,7 +380,7 @@ export class Engine {
   async finalPage() {
     audio.play("finale");
     const el = ui.sheet(`<h2>Het hele gedicht</h2>
-      <div class="poem"><div class="lines">${ui.esc(this.d.poem.join("\n\n"))}</div><div class="sig">Sint en Piet</div></div>
+      <div class="poem"><div class="lines">${poemHtml([this.d.poemIntro, ...this.d.poem].filter(Boolean).join("\n\n"))}</div><div class="sig">Sint en Piet</div></div>
       <p class="small">Dit puzzelboek blijft op je telefoon bewaard, ook als het echte boek gesloopt is.</p>
       <button class="btn light again">Hoofdstuk opnieuw bekijken</button>`);
     el.querySelector(".again").onclick = () => this.replayMenu();

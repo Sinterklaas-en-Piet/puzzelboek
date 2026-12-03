@@ -66,6 +66,19 @@ export const audio = {
       src.start();
     }).catch(() => {});
   },
+  // ambulance two-tone (tatuu-tataa), made on the spot: 466/622 Hz, 0.4 s each
+  siren(seconds = 2.4, vol = 0.18) {
+    if (!ctx || store.s.muted) return;
+    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+    o.type = "triangle";
+    for (let k = 0; k * 0.4 < seconds; k++) o.frequency.setValueAtTime(k % 2 ? 622 : 466, t + k * 0.4);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.15);
+    g.gain.setValueAtTime(vol, t + seconds - 0.5);
+    g.gain.linearRampToValueAtTime(0, t + seconds);
+    o.connect(g).connect(master);
+    o.start(t); o.stop(t + seconds);
+  },
   setMuted(m) {
     store.set({ muted: m });
     if (m) { const w = current && current.name; stop(current, 300); current = null; wanted = w; }
